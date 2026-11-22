@@ -1,0 +1,37 @@
+Event Planner & Attendance Tracker
+Project overview
+The team proposes an event-planning application centered on three actions: creating an event, checking in through a QR code or link, and viewing attendance history for each member. The initial goal is to demonstrate a complete, reliable attendance workflow rather than a full-fledged platform.
+Core workflow
+An organizer creates an event with a title, date/time, and description.
+The application generates a unique check-in link for that event to which a QR code can point.
+A member opens the link and checks in to the event.
+The organizer views the event attendee list, and the member’s attendance history reflects the check-in.
+Proposed scope
+Event creation and event list/detail view
+Member identification (exact authentication method to be decided)
+Event-specific check-in link and optional QR display
+Store check-in records tied to an event and member
+Attendance list per event and attendance history per member
+Basic input validation and prevention of accidental duplicate check-ins
+Draft user stories and acceptance criteria
+Organizer creates an event:
+Given valid event details, when the organizer saves an event, it appears in the event list with the entered details.
+Member checks in:
+Given a valid event check-in link, when an identified member checks in, one attendance record is stored for that event and member.
+Organizer views attendance:
+Given an event with check-ins, the organizer can see the associated members and check-in times.
+Member views history:
+Given a member with prior check-ins, the member’s history lists the events attended.
+Preliminary technical approach:
+Suggested architecture: a responsive web frontend, a backend API handling events and check-ins, and a database storing members, events, and attendance records. A QR code can encode the event-specific check-in URL. Exact languages, frameworks, hosting, and authentication will be chosen after the team reviews familiarity and time constraints.
+Possible data entities: Member (member_id, display_name); Event (event_id, title, date_time, description); Attendance (attendance_id, event_id, member_id, checked_in_at). Unique event/member pairs can help prevent duplicate attendance entries.
+Proposed responsibilities and validation
+Frontend screens and responsive layout; backend routes and data storage; requirements, acceptance criteria, QA, and documentation; integration/demo coordination. Each contributor should own a board card and attach evidence of their work.
+Initial test scenarios: event creation with valid/invalid fields; check-in with a valid/invalid event link; repeat check-in by the same member; correct event attendee list; correct member attendance history. Actual test outcomes should only be reported after execution.
+Open decisions and next steps
+Agree on target audience and whether “member” means a registered user or a simple identifier.
+Choose authentication/check-in rules. 
+Confirm technology stack and shared repository.
+Assign owners and estimate small deliverable cards for the next sprint.
+Build one end-to-end path first: create event, then check in, and then view stored attendance.
+Evidence note: This document records preliminary planning and proposed requirements. 
