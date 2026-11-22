@@ -3,25 +3,74 @@
 A React, Vite, and Supabase demo for creating events, sharing check-in links,
 and looking up attendance.
 
-## Setup
+## Getting started
 
-1. Create a Supabase project, and ensure the Data API is enabled.
-2. In the Supabase dashboard, open **SQL Editor**, paste the contents of
-   [`supabase/migrations/20261122000000_initial_schema.sql`](supabase/migrations/20261122000000_initial_schema.sql),
-   and run it once. It creates the tables, constraints, grants, and policies
-   needed by the app. Alternatively, apply the migration with the Supabase CLI.
-3. Create `.env.local` in the project root using the URL and publishable key
-   from the project's **Connect** panel:
+### 1. Prerequisites
 
-   ```env
-   VITE_SUPABASE_URL=your_project_url
-   VITE_SUPABASE_PUBLISHABLE_KEY=your_publishable_key
-   ```
+- Install [Git](https://git-scm.com/) and [Node.js](https://nodejs.org/)
+  (version 22.12 or later), which includes npm.
+- Have a [Supabase](https://supabase.com/) account and access to the team's
+  shared organization and development project.
 
-   Never put a secret or service role key in a Vite environment variable: these
-   values are sent to the browser. `.env.local` is ignored by Git.
-4. Run `npm install`, then `npm run dev`. Open the URL printed by Vite.
-   Restart the server after changing environment variables.
+Check the installed tools in a terminal:
+
+```bash
+git --version
+node --version
+npm --version
+```
+
+### 2. Clone and install
+
+Copy the repository URL from GitHub's **Code** button, then run:
+
+```bash
+git clone <repository-url>
+cd <repository-folder>
+npm install
+```
+
+Replace the placeholders with your repository's URL and the folder created by
+Git. Run the remaining commands from that folder.
+
+### 3. Configure environment variables
+
+In the shared Supabase project dashboard, open **Connect** to find the project
+URL and publishable key. Everyone using this project reads and writes the same
+data. In the repository root (next to `package.json`), create
+`.env.local`:
+
+```env
+VITE_SUPABASE_URL=your_project_url
+VITE_SUPABASE_PUBLISHABLE_KEY=your_publishable_key
+```
+
+Replace both values without adding quotes or spaces around `=`. A legacy
+`anon` key can be used if the project does not have a publishable key.
+`.env.local` is ignored by Git, so each developer must create their own copy.
+Never put a secret or `service_role` key in a `VITE_` variable: those values
+are sent to the browser.
+
+### 4. Start and verify
+
+```bash
+npm run dev
+```
+
+Open the local URL printed in the terminal (usually `http://localhost:5173`).
+Leave the server running while you work; stop it with **Ctrl+C**. Restart it
+after changing `.env.local`.
+
+To check the full workflow, create an event, open it, follow its check-in link,
+and check in with a name and member ID. Try the same ID again to confirm the
+duplicate is rejected. Return to the event to see the attendee, then look up
+the ID under **My history**. This creates data in the selected Supabase project.
+
+If the app reports missing environment variables, check the file name, variable
+names, and values, then restart Vite. If it reports that a table is missing,
+verify you selected the shared Supabase project and ask a teammate whether
+the migration has been applied. For permission or API errors, check the Data
+API and migration policies.
 
 ## Using the app
 
