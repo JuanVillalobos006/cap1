@@ -7,12 +7,13 @@ and looking up attendance.
 
 ### 1. Prerequisites
 
-- Install [Git](https://git-scm.com/) and [Node.js](https://nodejs.org/)
-  (version 22.12 or later), which includes npm.
+- Install [VS Code](https://code.visualstudio.com/),
+  [Git](https://git-scm.com/), and [Node.js](https://nodejs.org/) (version
+  22.12 or later), which includes npm.
 - Have a [Supabase](https://supabase.com/) account and access to the team's
   shared organization and development project.
 
-Check the installed tools in a terminal:
+In VS Code, open **Terminal > New Terminal** and check the installed tools:
 
 ```bash
 git --version
@@ -22,36 +23,42 @@ npm --version
 
 ### 2. Clone and install
 
-Copy the repository URL from GitHub's **Code** button, then run:
+1. Copy the repository URL from GitHub's **Code** button.
+2. In VS Code, open the Command Palette (**View > Command Palette**), select
+   **Git: Clone**, and paste the URL.
+3. Choose where to save the repository and select **Open** when VS Code
+   offers to open it.
+4. Open **Terminal > New Terminal** in VS Code and install dependencies:
 
 ```bash
-git clone <repository-url>
-cd <repository-folder>
 npm install
 ```
 
-Replace the placeholders with your repository's URL and the folder created by
-Git. Run the remaining commands from that folder.
+Run the remaining commands in the VS Code terminal with the cloned project
+folder open.
 
 ### 3. Configure environment variables
 
 In the shared Supabase project dashboard, open **Connect** to find the project
 URL and publishable key. Everyone using this project reads and writes the same
-data. In the repository root (next to `package.json`), create
-`.env.local`:
+data. In VS Code's Explorer, create a file named `.env.local` in the project
+root (next to `package.json`) and add:
 
 ```env
 VITE_SUPABASE_URL=your_project_url
 VITE_SUPABASE_PUBLISHABLE_KEY=your_publishable_key
 ```
 
-Replace both values without adding quotes or spaces around `=`. A legacy
+Replace both values and save the file, without adding quotes or spaces around
+`=`. A legacy
 `anon` key can be used if the project does not have a publishable key.
 `.env.local` is ignored by Git, so each developer must create their own copy.
 Never put a secret or `service_role` key in a `VITE_` variable: those values
 are sent to the browser.
 
 ### 4. Start and verify
+
+In the VS Code terminal, run:
 
 ```bash
 npm run dev
