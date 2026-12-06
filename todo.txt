@@ -1,7 +1,7 @@
 Gather - implementation status
 
 Original workflow
-- Create events with a title, date/time, and description.
+- Create events with a title, date/time, and optional description.
 - Share an event check-in link or QR code.
 - The original demo used member IDs for check-in and history; the new account-based flow replaces this.
 
@@ -31,11 +31,12 @@ Implemented; apply `supabase/migrations/20261206190000_event_visibility_and_addr
 
 Implemented in code; setup and live verification still needed:
 - Apply `supabase/migrations/20261206200000_check_in_restrictions.sql`.
-- Deploy `send-event-invitation`, set its Resend and app URL secrets, and enable email confirmation as described in README.
-- Owners can invite by email, select invite-only check-in, set capacity or a deadline, and manually close/reopen check-in.
-- Invitation email delivery is limited to 20 attempts per organizer per hour and can be retried on failure.
+- Apply `supabase/migrations/20261206210000_remove_invitation_email_delivery.sql` and enable email confirmation as described in README.
+- Apply `supabase/migrations/20261206220000_optional_event_description.sql` to allow empty event descriptions.
+- Owners can add email addresses to the invite list, select invite-only check-in, set capacity or a deadline, and manually close/reopen check-in. Share the check-in link separately; invitation emails are not sent.
+- If previously deployed, delete the `send-event-invitation` Edge Function and remove its unused Resend secrets.
 - A lower capacity keeps existing check-ins and warns the owner while blocking new check-ins.
-- Verify invited/uninvited/unconfirmed accounts, email delivery, capacity races, deadline, and manual closure against Supabase.
+- Verify invited/uninvited/unconfirmed accounts, capacity races, deadline, and manual closure against Supabase.
 
 Possible future work
 - Consider adding an online meeting link if needed.

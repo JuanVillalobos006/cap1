@@ -73,27 +73,7 @@ URLs. On the sign-in page, **Forgot your password?** sends a reset email; open
 the link and choose a new password. Reset links are subject to Supabase's
 configured expiry and email rate limits. If a link expires, request another.
 
-### 5. Configure invitation emails
-
-Invitation sending requires a Resend account and a verified sending domain.
-Deploy the `send-event-invitation` Supabase Edge Function with the Supabase CLI
-(`supabase functions deploy send-event-invitation`) or dashboard. In the
-project's Edge Function secrets, set:
-
-- `RESEND_API_KEY`: a Resend API key, kept server-side only.
-- `INVITATION_FROM`: a sender address on the verified domain, such as
-  `Gather <events@example.com>`.
-- `APP_URL`: the accessible app URL used in invitation links. Use the deployed
-  URL when invitees are on other devices; `localhost` only works on the same
-  device.
-
-The function uses Supabase's injected project keys. Never put the Resend key or
-Supabase service key in a `VITE_` variable. The function limits each organizer
-to 20 invitation-email attempts per hour, including failed attempts. A saved
-invitation can be retried if delivery fails. "Accepted for delivery" means
-Resend accepted the request, not that the recipient received the email.
-
-### 6. Start and verify
+### 5. Start and verify
 
 In the VS Code terminal, run:
 
@@ -122,8 +102,10 @@ API and migration policies.
 
 ## Using the app
 
-Create an account or sign in from the header. Signed-in users can create events
-and choose whether to list them publicly. Owners can find both public and
+Create an account or sign in from the header. Signed-in users can open the event
+creation form with **+** and cancel it with **×**, discarding unsaved fields.
+They can choose whether to list events publicly. Event descriptions are optional.
+Owners can find both public and
 unlisted events under **My events**, change their visibility, edit or delete
 them, and view attendee names and check-in times. An optional address appears
 on the event and check-in pages as a link to Google Maps. Attendees
@@ -135,8 +117,9 @@ newly entered ambiguous times use the browser's interpretation of local time.
 
 Organizers can enable invite-only check-in, set a capacity or deadline, and
 manually close or reopen check-in in the event form. Add invitees by email on
-the event page. For invite-only check-in the attendee's confirmed account email
-must match the invitation; invitations do not reserve capacity. Lowering
+the event page and share the check-in link separately; the app does not send
+invitation emails. For invite-only check-in the attendee's confirmed account
+email must match the invitation; invitations do not reserve capacity. Lowering
 capacity below existing check-ins keeps those records but blocks new check-ins.
 Removing an invitation does not remove any existing check-in.
 
@@ -178,10 +161,16 @@ delete the event. Create an unlisted event with an address: verify it is absent
 from the public list, appears under the owner's **My events**, opens through
 its shared link, and links to the address in Google Maps. Switch its visibility
 and verify the public list updates. Test invite-only check-in with invited,
-uninvited, and unconfirmed accounts, retry a failed invitation email, and test
+uninvited, and unconfirmed accounts, and test
 manual closure and a passed deadline. Test simultaneous check-ins for the last
 capacity slot and lowering capacity below the existing count; verify existing
 records remain and new check-ins fail. Request a password reset for a test
 account, open the email link, update the password, and confirm the old password
 no longer works. Also check expired links and mismatched passwords. Apply all
-SQL migrations and deploy the Edge Function first.
+SQL migrations first.
+
+If the old `send-event-invitation` Edge Function was deployed, delete it from
+the Supabase project and remove its unused Resend secrets. The removal migration
+disables its database claim function and deletes email delivery timestamps and
+attempt records; it preserves invite lists and check-ins. Auth confirmation and
+password-reset emails are separate and still require Supabase email setup.

@@ -7,6 +7,7 @@ import { mapsSearchUrl, visibleEvents } from './lib/eventDisplay'
 import { checkInValues, defaultCheckInSettings } from './lib/checkInSettings'
 import type { CheckInSettings } from './lib/checkInSettings'
 import { dateTimeInputValue, dateTimeLocalMinimum } from './lib/dateTime'
+import { eventValues, isPastDate } from './lib/eventValues'
 import './App.css'
 
 type Event = {
@@ -40,21 +41,6 @@ const formatDate = (value: string) => new Date(value).toLocaleString(undefined, 
   timeStyle: 'short',
 })
 
-function isPastDate(value: string): boolean {
-  const timestamp = new Date(value).getTime()
-  return value !== '' && !Number.isNaN(timestamp) && timestamp <= Date.now()
-}
-
-function eventValues(title: string, date: string, description: string, allowPastStart = false) {
-  const cleanTitle = title.trim()
-  const cleanDescription = description.trim()
-  const start = new Date(date)
-  if (!cleanTitle || cleanTitle.length > 120 || !cleanDescription || cleanDescription.length > 2000 || !date || Number.isNaN(start.getTime()) || (!allowPastStart && start.getTime() <= Date.now())) {
-    return null
-  }
-  return { title: cleanTitle, description: cleanDescription, starts_at: start.toISOString() }
-}
-
 function message(error: unknown): string {
   if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
     return error.message
@@ -86,6 +72,14 @@ function Notice({ text, error = false }: { text: string; error?: boolean }) {
   return <p className={error ? 'notice error' : 'notice'} role={error ? 'alert' : 'status'}>{text}</p>
 }
 
+function RequiredMark() {
+  return <span className="required-mark" aria-hidden="true"> *</span>
+}
+
+function UnlistedBadge() {
+  return <span className="unlisted-badge">Unlisted</span>
+}
+
 function CheckInFields({ settings, onChange, prefix, attendeeCount }: {
   settings: CheckInSettings
   onChange: (value: CheckInSettings) => void
@@ -97,12 +91,12 @@ function CheckInFields({ settings, onChange, prefix, attendeeCount }: {
     <fieldset className="check-in-settings">
       <legend>Check-in settings</legend>
       <label className="checkbox-label"><input type="checkbox" checked={settings.inviteOnly} onChange={(e) => onChange({ ...settings, inviteOnly: e.target.checked })} /> Invite-only check-in</label>
-      <small>Only invited users with a verified matching email can check in. Add and email invitations on the event page.</small>
-      <label htmlFor={`${prefix}-capacity`}>Capacity (optional)</label>
+      <small>Only invited users with a verified matching email can check in. Add their emails on the event page and share the link separately.</small>
+      <label htmlFor={`${prefix}-capacity`}>Capacity</label>
       <input id={`${prefix}-capacity`} type="number" min="1" max="2147483647" step="1" value={settings.capacity} onChange={(e) => onChange({ ...settings, capacity: e.target.value })} placeholder="Unlimited" />
       <small>Capacity counts successful check-ins, not invitations.</small>
       {capacity !== null && attendeeCount != null && capacity < attendeeCount && <p className="hint" role="status">This capacity is below the {attendeeCount} existing check-ins. They will remain, but new check-ins will be blocked.</p>}
-      <label htmlFor={`${prefix}-deadline`}>Check-in ends (optional)</label>
+      <label htmlFor={`${prefix}-deadline`}>Check-in ends</label>
       <input id={`${prefix}-deadline`} type="datetime-local" value={settings.endsAt} onChange={(e) => onChange({ ...settings, endsAt: e.target.value })} />
       <label className="checkbox-label"><input type="checkbox" checked={settings.enabled} onChange={(e) => onChange({ ...settings, enabled: e.target.checked })} /> Allow check-ins</label>
     </fieldset>
@@ -160,13 +154,13 @@ function AuthPage({ route, user, authLoading }: { route: string; user: User | nu
           <form onSubmit={submit}>
             {creatingAccount && (
               <>
-                <label htmlFor="display-name">Display name</label>
+                <label htmlFor="display-name">Display name<RequiredMark /></label>
                 <input id="display-name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={100} required />
               </>
             )}
-            <label htmlFor="email">Email</label>
+            <label htmlFor="email">Email<RequiredMark /></label>
             <input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            <label htmlFor="password">Password</label>
+            <label htmlFor="password">Password<RequiredMark /></label>
             <input id="password" type="password" autoComplete={creatingAccount ? 'new-password' : 'current-password'} minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
             <button type="submit" disabled={loading}>{loading ? 'Please wait...' : creatingAccount ? 'Create account' : 'Sign in'}</button>
           </form>
@@ -209,7 +203,7 @@ function ForgotPasswordPage() {
       <h1>Reset your password.</h1>
       <p className="muted">Enter your email and we’ll send you a reset link.</p>
       <form onSubmit={submit}>
-        <label htmlFor="reset-email">Email</label>
+        <label htmlFor="reset-email">Email<RequiredMark /></label>
         <input id="reset-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <button type="submit" disabled={saving}>{saving ? 'Sending...' : 'Send reset link'}</button>
       </form>
@@ -263,9 +257,9 @@ function ResetPasswordPage({ user, authLoading }: { user: User | null; authLoadi
         <>
           <p className="muted">Changing the password for {user.email}.</p>
           <form onSubmit={submit}>
-            <label htmlFor="new-password">New password</label>
+            <label htmlFor="new-password">New password<RequiredMark /></label>
             <input id="new-password" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
-            <label htmlFor="confirm-password">Confirm new password</label>
+            <label htmlFor="confirm-password">Confirm new password<RequiredMark /></label>
             <input id="confirm-password" type="password" autoComplete="new-password" minLength={8} value={confirmation} onChange={(e) => setConfirmation(e.target.value)} required />
             <button type="submit" disabled={saving}>{saving ? 'Updating...' : 'Update password'}</button>
           </form>
@@ -282,6 +276,7 @@ function EventsPage({ user }: { user: User | null }) {
   const [error, setError] = useState('')
   const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [creating, setCreating] = useState(false)
   const [title, setTitle] = useState('')
   const [date, setDate] = useState('')
   const [description, setDescription] = useState('')
@@ -307,13 +302,31 @@ function EventsPage({ user }: { user: User | null }) {
     return () => { active = false }
   }, [userId])
 
+  function resetEventForm() {
+    setTitle('')
+    setDate('')
+    setDescription('')
+    setAddress('')
+    setIsPublic(true)
+    setCheckInSettings(defaultCheckInSettings)
+  }
+
+  function toggleCreateForm() {
+    if (creating) {
+      resetEventForm()
+      setError('')
+      setSuccess('')
+    }
+    setCreating(!creating)
+  }
+
   async function createEvent(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError('')
     setSuccess('')
     const values = eventValues(title, date, description)
     if (!values) {
-      setError(isPastDate(date) ? 'Choose a date and time in the future.' : 'Enter a title, valid date and time, and description.')
+      setError(isPastDate(date) ? 'Choose a date and time in the future.' : 'Enter a valid title and date and time, and no more than 2,000 characters for the description.')
       return
     }
     const restrictions = checkInValues(checkInSettings)
@@ -335,12 +348,7 @@ function EventsPage({ user }: { user: User | null }) {
       return
     }
     setEvents((current) => [...current, data].sort((a, b) => a.starts_at.localeCompare(b.starts_at)))
-    setTitle('')
-    setDate('')
-    setDescription('')
-    setAddress('')
-    setIsPublic(true)
-    setCheckInSettings(defaultCheckInSettings)
+    resetEventForm()
     setSuccess(isPublic ? 'Event created. Open it to share its check-in link.' : 'Event created. Find it under My events to share its check-in link.')
   }
 
@@ -355,27 +363,34 @@ function EventsPage({ user }: { user: User | null }) {
         <section className="panel">
           {user ? (
             <>
-              <div className="section-heading"><div><p className="eyebrow">GET STARTED</p><h2>Create an event</h2></div><span className="section-icon" aria-hidden="true">+</span></div>
-              <form onSubmit={createEvent}>
-                <label htmlFor="title">Event title</label>
-                <input id="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Community meetup" maxLength={120} required />
-                <label htmlFor="date">Date and time</label>
-                <input id="date" type="datetime-local" min={dateTimeLocalMinimum()} value={date} onChange={(e) => setDate(e.target.value)} required />
-                <label htmlFor="description">Description</label>
-                <textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What's this event about?" maxLength={2000} required rows={4} />
-                <label htmlFor="address">Address (optional)</label>
-                <input id="address" value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300} placeholder="Street address or venue" />
-                <label htmlFor="visibility">Visibility</label>
-                <select id="visibility" value={isPublic ? 'public' : 'unlisted'} onChange={(e) => setIsPublic(e.target.value === 'public')} aria-describedby="visibility-help">
-                  <option value="public">Public - listed in events</option>
-                  <option value="unlisted">Unlisted - not shown in events</option>
-                </select>
-                <small id="visibility-help">Unlisted events are not access-restricted. Anyone can view them via a link or the API.</small>
-                <CheckInFields prefix="create" settings={checkInSettings} onChange={setCheckInSettings} />
-                <button type="submit" disabled={saving}>{saving ? 'Creating...' : 'Create event'}</button>
-              </form>
-              {success && <Notice text={success} />}
-              {error && <Notice text={error} error />}
+              <div className={`section-heading${creating ? '' : ' create-heading-collapsed'}`}>
+                <div><p className="eyebrow">GET STARTED</p><h2>Create an event</h2></div>
+                <button type="button" className="section-icon" aria-label={creating ? 'Cancel event creation' : 'Open event creation'} aria-expanded={creating} aria-controls="create-event-fields" disabled={saving} onClick={toggleCreateForm}><span className="section-icon-mark" aria-hidden="true" /></button>
+              </div>
+              <div id="create-event-fields" className={`collapsible${creating ? ' open' : ''}`}>
+                <div className="collapsible-inner">
+                <form onSubmit={createEvent}>
+                  <label htmlFor="title">Event title<RequiredMark /></label>
+                  <input id="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Community meetup" maxLength={120} required />
+                  <label htmlFor="date">Date and time<RequiredMark /></label>
+                  <input id="date" type="datetime-local" min={dateTimeLocalMinimum()} value={date} onChange={(e) => setDate(e.target.value)} required />
+                  <label htmlFor="description">Description</label>
+                  <textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What's this event about?" maxLength={2000} rows={4} />
+                  <label htmlFor="address">Address</label>
+                  <input id="address" value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300} placeholder="Street address or venue" />
+                  <label htmlFor="visibility">Visibility</label>
+                  <select id="visibility" value={isPublic ? 'public' : 'unlisted'} onChange={(e) => setIsPublic(e.target.value === 'public')} aria-describedby="visibility-help">
+                    <option value="public">Public - listed in events</option>
+                    <option value="unlisted">Unlisted - not shown in events</option>
+                  </select>
+                  <small id="visibility-help">Unlisted events are not access-restricted. Anyone can view them via a link or the API.</small>
+                  <CheckInFields prefix="create" settings={checkInSettings} onChange={setCheckInSettings} />
+                  <button type="submit" disabled={saving}>{saving ? 'Creating...' : 'Create event'}</button>
+                </form>
+                {success && <Notice text={success} />}
+                {error && <Notice text={error} error />}
+                </div>
+              </div>
             </>
           ) : (
             <><p className="eyebrow">GET STARTED</p><h2>Organize an event</h2><p className="muted">Sign in to create and manage events.</p><a className="button auth-link" href="#/sign-in">Sign in or create an account</a></>
@@ -391,7 +406,7 @@ function EventsPage({ user }: { user: User | null }) {
             <div className="event-list">
               {listedEvents.map((event) => (
                 <a className="event-card" href={`#/event/${event.id}`} key={event.id}>
-                  <div><p className="event-date">{formatDate(event.starts_at)}{event.created_by === user?.id ? ' · YOUR EVENT' : ''}{!event.is_public ? ' · UNLISTED' : ''}</p><h3>{event.title}</h3><p className="event-description">{event.description}</p></div>
+                  <div><p className="event-date">{formatDate(event.starts_at)}{event.created_by === user?.id ? ' · YOUR EVENT' : ''}</p><h3>{event.title}{!event.is_public && <> <UnlistedBadge /></>}</h3>{event.description && <p className="event-description">{event.description}</p>}</div>
                   <span className="arrow" aria-hidden="true">↗</span>
                 </a>
               ))}
@@ -406,19 +421,6 @@ function EventsPage({ user }: { user: User | null }) {
 type Invitation = {
   id: string
   email: string
-  sent_at: string | null
-}
-
-async function invitationError(error: unknown): Promise<string> {
-  if (error && typeof error === 'object' && 'context' in error && error.context instanceof Response) {
-    try {
-      const body: unknown = await error.context.json()
-      if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') return body.error
-    } catch {
-      return message(error)
-    }
-  }
-  return message(error)
 }
 
 function Invitations({ eventId }: { eventId: string }) {
@@ -433,7 +435,7 @@ function Invitations({ eventId }: { eventId: string }) {
     let active = true
     async function load() {
       const { data, error } = await supabase.from('event_invitations')
-        .select('id, email, sent_at').eq('event_id', eventId).order('created_at')
+        .select('id, email').eq('event_id', eventId).order('created_at')
       if (!active) return
       if (error) setError(message(error))
       else setInvitations(data)
@@ -443,18 +445,6 @@ function Invitations({ eventId }: { eventId: string }) {
     return () => { active = false }
   }, [eventId])
 
-  async function send(invitation: Invitation) {
-    const { error } = await supabase.functions.invoke('send-event-invitation', {
-      body: { invitationId: invitation.id },
-    })
-    if (error) {
-      setError(`Invitation saved. ${await invitationError(error)}`)
-      return
-    }
-    setInvitations((current) => current.map((item) => item.id === invitation.id ? { ...item, sent_at: new Date().toISOString() } : item))
-    setNotice(`Invitation email accepted for delivery to ${invitation.email}.`)
-  }
-
   async function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError('')
@@ -462,7 +452,7 @@ function Invitations({ eventId }: { eventId: string }) {
     setBusy(true)
     const { data, error } = await supabase.from('event_invitations')
       .insert({ event_id: eventId, email: email.trim().toLowerCase() })
-      .select('id, email, sent_at').single()
+      .select('id, email').single()
     if (error) {
       setError(error.code === '23505' ? 'This email is already invited.' : message(error))
       setBusy(false)
@@ -470,15 +460,7 @@ function Invitations({ eventId }: { eventId: string }) {
     }
     setInvitations((current) => [...current, data])
     setEmail('')
-    await send(data)
-    setBusy(false)
-  }
-
-  async function retry(invitation: Invitation) {
-    setError('')
-    setNotice('')
-    setBusy(true)
-    await send(invitation)
+    setNotice('Email added to the invite list. Share the check-in link separately.')
     setBusy(false)
   }
 
@@ -500,11 +482,11 @@ function Invitations({ eventId }: { eventId: string }) {
   return (
     <section className="invitations">
       <h2>Invitations</h2>
-      <p className="muted">Add an email to send an invitation. Removing it does not remove existing check-ins.</p>
+      <p className="muted">Add emails to the invite list and share the check-in link separately. No invitation emails are sent. Removing an email does not remove existing check-ins.</p>
       <form onSubmit={add}>
-        <label htmlFor="invitation-email">Invitee email</label>
+        <label htmlFor="invitation-email">Invitee email<RequiredMark /></label>
         <input id="invitation-email" type="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} required />
-        <button type="submit" disabled={busy}>{busy ? 'Please wait...' : 'Add and send invitation'}</button>
+        <button type="submit" disabled={busy}>{busy ? 'Please wait...' : 'Add to invite list'}</button>
       </form>
       {error && <Notice text={error} error />}
       {notice && <Notice text={notice} />}
@@ -512,9 +494,8 @@ function Invitations({ eventId }: { eventId: string }) {
         <ul className="invitation-list">
           {invitations.map((invitation) => (
             <li key={invitation.id}>
-              <div><strong>{invitation.email}</strong><span>{invitation.sent_at ? 'Email accepted for delivery' : 'Email not sent'}</span></div>
+              <div><strong>{invitation.email}</strong></div>
               <div className="invitation-actions">
-                {!invitation.sent_at && <button type="button" className="secondary-button" disabled={busy} onClick={() => void retry(invitation)}>Retry email</button>}
                 <button type="button" className="danger-button" disabled={busy} onClick={() => void remove(invitation)}>Remove</button>
               </div>
             </li>
@@ -629,7 +610,7 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
     const startUnchanged = editDate === dateTimeInputValue(event.starts_at)
     const values = eventValues(editTitle, editDate, editDescription, startUnchanged)
     if (!values) {
-      setError(isPastDate(editDate) ? 'Choose a date and time in the future.' : 'Enter a title, valid date and time, and description.')
+      setError(isPastDate(editDate) ? 'Choose a date and time in the future.' : 'Enter a valid title and date and time, and no more than 2,000 characters for the description.')
       return
     }
     const restrictions = checkInValues(editCheckInSettings)
@@ -685,11 +666,10 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
             <>
               <div className="page-heading event-heading">
                 <p className="eyebrow">{checkIn ? 'EVENT CHECK-IN' : 'EVENT DETAILS'}</p>
-                <h1>{event.title}</h1>
+                <h1>{event.title}{isOwner && !event.is_public && <> <UnlistedBadge /></>}</h1>
                 <p className="event-date">{formatDate(event.starts_at)}</p>
-                {isOwner && <p className="event-visibility">{event.is_public ? 'Public event' : 'Unlisted event'}</p>}
-                <p className="preserve-lines">{event.description}</p>
-                {event.address && <p className="event-address">Location: <a href={mapsSearchUrl(event.address)} target="_blank" rel="noopener noreferrer">{event.address} (open in Google Maps)</a></p>}
+                {event.description && <p className="preserve-lines">{event.description}</p>}
+                {event.address && <p className="event-address">Location: <a href={mapsSearchUrl(event.address)} target="_blank" rel="noopener noreferrer">{event.address}</a></p>}
               </div>
               {checkIn ? (
                 <section className="panel narrow">
@@ -701,7 +681,7 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
                   <>
                     <p className="muted">Your check-in will be saved to your account.</p>
                     <form onSubmit={submitCheckIn}>
-                      <label htmlFor="name">Your name</label>
+                      <label htmlFor="name">Your name<RequiredMark /></label>
                       <input id="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
                       <button disabled={saving} type="submit">{saving ? 'Checking in...' : 'Check in'}</button>
                     </form>
@@ -727,13 +707,13 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
                         {editing ? (
                           <form onSubmit={updateEvent}>
                             <h3>Edit event</h3>
-                            <label htmlFor="edit-title">Event title</label>
+                            <label htmlFor="edit-title">Event title<RequiredMark /></label>
                             <input id="edit-title" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} maxLength={120} required />
-                            <label htmlFor="edit-date">Date and time</label>
+                            <label htmlFor="edit-date">Date and time<RequiredMark /></label>
                             <input id="edit-date" type="datetime-local" min={editDate === dateTimeInputValue(event.starts_at) && isPastDate(editDate) ? undefined : dateTimeLocalMinimum()} value={editDate} onChange={(e) => setEditDate(e.target.value)} required />
                             <label htmlFor="edit-description">Description</label>
-                            <textarea id="edit-description" value={editDescription} onChange={(e) => setEditDescription(e.target.value)} maxLength={2000} required rows={4} />
-                            <label htmlFor="edit-address">Address (optional)</label>
+                            <textarea id="edit-description" value={editDescription} onChange={(e) => setEditDescription(e.target.value)} maxLength={2000} rows={4} />
+                            <label htmlFor="edit-address">Address</label>
                             <input id="edit-address" value={editAddress} onChange={(e) => setEditAddress(e.target.value)} maxLength={300} />
                             <label htmlFor="edit-visibility">Visibility</label>
                             <select id="edit-visibility" value={editIsPublic ? 'public' : 'unlisted'} onChange={(e) => setEditIsPublic(e.target.value === 'public')} aria-describedby="edit-visibility-help">
@@ -872,7 +852,6 @@ function App() {
         <nav aria-label="Main navigation"><a href="#/" className={routePath === '/' ? 'active' : ''}>Events</a>{user && <a href="#/history" className={routePath === '/history' ? 'active' : ''}>My history</a>}{user ? <><span className="account-email">{user.email}</span><button className="nav-button" type="button" onClick={() => void signOut()}>Sign out</button></> : <a href="#/sign-in" className={routePath === '/sign-in' ? 'active' : ''}>Sign in</a>}</nav>
       </header>
       <main>
-        <div className="privacy-note"><strong>Privacy:</strong> Unlisted events are not access-restricted. Sign-in is required to create events and check in; attendance details are visible only to event organizers and the attendee.</div>
         {authError && <Notice text={authError} error />}
         {routePath === '/' ? <EventsPage key={user?.id ?? 'anonymous'} user={user} /> : routePath === '/sign-in' ? <AuthPage route={route} user={user} authLoading={authLoading} /> : routePath === '/forgot-password' ? <ForgotPasswordPage /> : routePath === '/reset-password' ? <ResetPasswordPage user={user} authLoading={authLoading} /> : authCallbackError ? <section className="panel auth-panel"><h1>Link unavailable.</h1><p className="muted">This sign-in or recovery link is invalid or has expired.</p><a className="text-button" href="#/forgot-password">Request a new password reset link</a></section> : routePath === '/history' ? user ? <HistoryPage user={user} /> : <section className="panel auth-panel"><h1>Sign in to view your history.</h1><a className="button auth-link" href="#/sign-in?next=%2Fhistory">Sign in</a></section> : eventMatch ? <EventPage key={`${eventMatch[2]}:${user?.id ?? 'anonymous'}`} id={eventMatch[2]} checkIn={eventMatch[1] === 'check-in'} user={user} /> : <><h1>Page not found</h1><a href="#/">Return to events</a></>}
       </main>
