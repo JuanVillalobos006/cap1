@@ -4,6 +4,9 @@ import type { User } from '@supabase/supabase-js'
 import { QRCodeSVG } from 'qrcode.react'
 import { supabase } from './lib/supabaseClient'
 import { mapsSearchUrl, visibleEvents } from './lib/eventDisplay'
+import { checkInValues, defaultCheckInSettings } from './lib/checkInSettings'
+import type { CheckInSettings } from './lib/checkInSettings'
+import { dateTimeInputValue, dateTimeLocalMinimum } from './lib/dateTime'
 import './App.css'
 
 type Event = {
@@ -14,6 +17,10 @@ type Event = {
   created_by: string | null
   is_public: boolean
   address: string | null
+  invite_only: boolean
+  capacity: number | null
+  check_in_ends_at: string | null
+  check_in_enabled: boolean
 }
 
 type Attendance = {
@@ -33,30 +40,16 @@ const formatDate = (value: string) => new Date(value).toLocaleString(undefined, 
   timeStyle: 'short',
 })
 
-function dateTimeInputValue(value: string): string {
-  const date = new Date(value)
-  date.setMinutes(date.getMinutes() - date.getTimezoneOffset())
-  return date.toISOString().slice(0, 16)
-}
-
-function dateTimeLocalMinimum(): string {
-  const date = new Date()
-  date.setSeconds(0, 0)
-  date.setMinutes(date.getMinutes() + 1)
-  date.setMinutes(date.getMinutes() - date.getTimezoneOffset())
-  return date.toISOString().slice(0, 16)
-}
-
 function isPastDate(value: string): boolean {
   const timestamp = new Date(value).getTime()
   return value !== '' && !Number.isNaN(timestamp) && timestamp <= Date.now()
 }
 
-function eventValues(title: string, date: string, description: string) {
+function eventValues(title: string, date: string, description: string, allowPastStart = false) {
   const cleanTitle = title.trim()
   const cleanDescription = description.trim()
   const start = new Date(date)
-  if (!cleanTitle || cleanTitle.length > 120 || !cleanDescription || cleanDescription.length > 2000 || !date || Number.isNaN(start.getTime()) || start.getTime() <= Date.now()) {
+  if (!cleanTitle || cleanTitle.length > 120 || !cleanDescription || cleanDescription.length > 2000 || !date || Number.isNaN(start.getTime()) || (!allowPastStart && start.getTime() <= Date.now())) {
     return null
   }
   return { title: cleanTitle, description: cleanDescription, starts_at: start.toISOString() }
@@ -91,6 +84,29 @@ function authNextPath(route: string): string {
 
 function Notice({ text, error = false }: { text: string; error?: boolean }) {
   return <p className={error ? 'notice error' : 'notice'} role={error ? 'alert' : 'status'}>{text}</p>
+}
+
+function CheckInFields({ settings, onChange, prefix, attendeeCount }: {
+  settings: CheckInSettings
+  onChange: (value: CheckInSettings) => void
+  prefix: string
+  attendeeCount?: number | null
+}) {
+  const capacity = settings.capacity === '' ? null : Number(settings.capacity)
+  return (
+    <fieldset className="check-in-settings">
+      <legend>Check-in settings</legend>
+      <label className="checkbox-label"><input type="checkbox" checked={settings.inviteOnly} onChange={(e) => onChange({ ...settings, inviteOnly: e.target.checked })} /> Invite-only check-in</label>
+      <small>Only invited users with a verified matching email can check in. Add and email invitations on the event page.</small>
+      <label htmlFor={`${prefix}-capacity`}>Capacity (optional)</label>
+      <input id={`${prefix}-capacity`} type="number" min="1" max="2147483647" step="1" value={settings.capacity} onChange={(e) => onChange({ ...settings, capacity: e.target.value })} placeholder="Unlimited" />
+      <small>Capacity counts successful check-ins, not invitations.</small>
+      {capacity !== null && attendeeCount != null && capacity < attendeeCount && <p className="hint" role="status">This capacity is below the {attendeeCount} existing check-ins. They will remain, but new check-ins will be blocked.</p>}
+      <label htmlFor={`${prefix}-deadline`}>Check-in ends (optional)</label>
+      <input id={`${prefix}-deadline`} type="datetime-local" value={settings.endsAt} onChange={(e) => onChange({ ...settings, endsAt: e.target.value })} />
+      <label className="checkbox-label"><input type="checkbox" checked={settings.enabled} onChange={(e) => onChange({ ...settings, enabled: e.target.checked })} /> Allow check-ins</label>
+    </fieldset>
+  )
 }
 
 function AuthPage({ route, user, authLoading }: { route: string; user: User | null; authLoading: boolean }) {
@@ -156,9 +172,104 @@ function AuthPage({ route, user, authLoading }: { route: string; user: User | nu
           </form>
           {error && <Notice text={error} error />}
           {notice && <Notice text={notice} />}
+          {!creatingAccount && <a className="text-button" href="#/forgot-password">Forgot your password?</a>}
           <button className="text-button" type="button" onClick={() => { setCreatingAccount(!creatingAccount); setError(''); setNotice('') }}>
             {creatingAccount ? 'Already have an account? Sign in' : 'New here? Create an account'}
           </button>
+        </>
+      )}
+    </section>
+  )
+}
+
+function ForgotPasswordPage() {
+  const [email, setEmail] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setError('')
+    setSuccess('')
+    setSaving(true)
+    const redirectTo = new URL(window.location.pathname, window.location.origin).toString()
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo })
+    setSaving(false)
+    if (error) {
+      setError(message(error))
+      return
+    }
+    setSuccess('If an account exists for this email, you will receive a password reset link.')
+  }
+
+  return (
+    <section className="panel auth-panel">
+      <p className="eyebrow">YOUR ACCOUNT</p>
+      <h1>Reset your password.</h1>
+      <p className="muted">Enter your email and we’ll send you a reset link.</p>
+      <form onSubmit={submit}>
+        <label htmlFor="reset-email">Email</label>
+        <input id="reset-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <button type="submit" disabled={saving}>{saving ? 'Sending...' : 'Send reset link'}</button>
+      </form>
+      {error && <Notice text={error} error />}
+      {success && <Notice text={success} />}
+      <a className="text-button" href="#/sign-in">Back to sign in</a>
+    </section>
+  )
+}
+
+function ResetPasswordPage({ user, authLoading }: { user: User | null; authLoading: boolean }) {
+  const [password, setPassword] = useState('')
+  const [confirmation, setConfirmation] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setError('')
+    setSuccess('')
+    if (password.length < 8) {
+      setError('Your password must be at least 8 characters.')
+      return
+    }
+    if (password !== confirmation) {
+      setError('Passwords do not match.')
+      return
+    }
+    setSaving(true)
+    const { error } = await supabase.auth.updateUser({ password })
+    setSaving(false)
+    if (error) {
+      setError(message(error))
+      return
+    }
+    setPassword('')
+    setConfirmation('')
+    setSuccess('Password updated. You can continue to your events.')
+  }
+
+  return (
+    <section className="panel auth-panel">
+      <p className="eyebrow">YOUR ACCOUNT</p>
+      <h1>Choose a new password.</h1>
+      {authLoading ? <p className="muted">Checking your recovery link...</p> : !user ? (
+        <><p className="muted">Your recovery session is unavailable or has expired.</p><a className="text-button" href="#/forgot-password">Request a new link</a></>
+      ) : success ? (
+        <><Notice text={success} /><a className="button auth-link" href="#/">Continue to events</a></>
+      ) : (
+        <>
+          <p className="muted">Changing the password for {user.email}.</p>
+          <form onSubmit={submit}>
+            <label htmlFor="new-password">New password</label>
+            <input id="new-password" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <label htmlFor="confirm-password">Confirm new password</label>
+            <input id="confirm-password" type="password" autoComplete="new-password" minLength={8} value={confirmation} onChange={(e) => setConfirmation(e.target.value)} required />
+            <button type="submit" disabled={saving}>{saving ? 'Updating...' : 'Update password'}</button>
+          </form>
+          {error && <Notice text={error} error />}
         </>
       )}
     </section>
@@ -176,6 +287,7 @@ function EventsPage({ user }: { user: User | null }) {
   const [description, setDescription] = useState('')
   const [address, setAddress] = useState('')
   const [isPublic, setIsPublic] = useState(true)
+  const [checkInSettings, setCheckInSettings] = useState<CheckInSettings>(defaultCheckInSettings)
   const [success, setSuccess] = useState('')
   const [showMine, setShowMine] = useState(false)
   const userId = user?.id
@@ -183,7 +295,7 @@ function EventsPage({ user }: { user: User | null }) {
   useEffect(() => {
     let active = true
     async function load() {
-      let query = supabase.from('events').select('id, title, description, starts_at, created_by, is_public, address')
+      let query = supabase.from('events').select('id, title, description, starts_at, created_by, is_public, address, invite_only, capacity, check_in_ends_at, check_in_enabled')
       query = userId ? query.or(`is_public.eq.true,created_by.eq.${userId}`) : query.eq('is_public', true)
       const { data, error } = await query.order('starts_at')
       if (!active) return
@@ -204,14 +316,19 @@ function EventsPage({ user }: { user: User | null }) {
       setError(isPastDate(date) ? 'Choose a date and time in the future.' : 'Enter a title, valid date and time, and description.')
       return
     }
+    const restrictions = checkInValues(checkInSettings)
+    if (!restrictions) {
+      setError('Enter a valid capacity and check-in deadline.')
+      return
+    }
     if (!user) {
       setError('Sign in before creating an event.')
       return
     }
     setSaving(true)
     const { data, error } = await supabase.from('events')
-      .insert({ ...values, created_by: user.id, address: address.trim() || null, is_public: isPublic })
-      .select('id, title, description, starts_at, created_by, is_public, address').single()
+      .insert({ ...values, ...restrictions, created_by: user.id, address: address.trim() || null, is_public: isPublic })
+      .select('id, title, description, starts_at, created_by, is_public, address, invite_only, capacity, check_in_ends_at, check_in_enabled').single()
     setSaving(false)
     if (error) {
       setError(message(error))
@@ -223,6 +340,7 @@ function EventsPage({ user }: { user: User | null }) {
     setDescription('')
     setAddress('')
     setIsPublic(true)
+    setCheckInSettings(defaultCheckInSettings)
     setSuccess(isPublic ? 'Event created. Open it to share its check-in link.' : 'Event created. Find it under My events to share its check-in link.')
   }
 
@@ -248,11 +366,12 @@ function EventsPage({ user }: { user: User | null }) {
                 <label htmlFor="address">Address (optional)</label>
                 <input id="address" value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300} placeholder="Street address or venue" />
                 <label htmlFor="visibility">Visibility</label>
-                <select id="visibility" value={isPublic ? 'public' : 'private'} onChange={(e) => setIsPublic(e.target.value === 'public')} aria-describedby="visibility-help">
+                <select id="visibility" value={isPublic ? 'public' : 'unlisted'} onChange={(e) => setIsPublic(e.target.value === 'public')} aria-describedby="visibility-help">
                   <option value="public">Public - listed in events</option>
-                  <option value="private">Private - not listed</option>
+                  <option value="unlisted">Unlisted - not shown in events</option>
                 </select>
-                <small id="visibility-help">Private events are unlisted, not access-restricted. Anyone can view them via a link or the API.</small>
+                <small id="visibility-help">Unlisted events are not access-restricted. Anyone can view them via a link or the API.</small>
+                <CheckInFields prefix="create" settings={checkInSettings} onChange={setCheckInSettings} />
                 <button type="submit" disabled={saving}>{saving ? 'Creating...' : 'Create event'}</button>
               </form>
               {success && <Notice text={success} />}
@@ -284,9 +403,132 @@ function EventsPage({ user }: { user: User | null }) {
   )
 }
 
+type Invitation = {
+  id: string
+  email: string
+  sent_at: string | null
+}
+
+async function invitationError(error: unknown): Promise<string> {
+  if (error && typeof error === 'object' && 'context' in error && error.context instanceof Response) {
+    try {
+      const body: unknown = await error.context.json()
+      if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') return body.error
+    } catch {
+      return message(error)
+    }
+  }
+  return message(error)
+}
+
+function Invitations({ eventId }: { eventId: string }) {
+  const [invitations, setInvitations] = useState<Invitation[]>([])
+  const [email, setEmail] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    let active = true
+    async function load() {
+      const { data, error } = await supabase.from('event_invitations')
+        .select('id, email, sent_at').eq('event_id', eventId).order('created_at')
+      if (!active) return
+      if (error) setError(message(error))
+      else setInvitations(data)
+      setLoading(false)
+    }
+    void load()
+    return () => { active = false }
+  }, [eventId])
+
+  async function send(invitation: Invitation) {
+    const { error } = await supabase.functions.invoke('send-event-invitation', {
+      body: { invitationId: invitation.id },
+    })
+    if (error) {
+      setError(`Invitation saved. ${await invitationError(error)}`)
+      return
+    }
+    setInvitations((current) => current.map((item) => item.id === invitation.id ? { ...item, sent_at: new Date().toISOString() } : item))
+    setNotice(`Invitation email accepted for delivery to ${invitation.email}.`)
+  }
+
+  async function add(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setError('')
+    setNotice('')
+    setBusy(true)
+    const { data, error } = await supabase.from('event_invitations')
+      .insert({ event_id: eventId, email: email.trim().toLowerCase() })
+      .select('id, email, sent_at').single()
+    if (error) {
+      setError(error.code === '23505' ? 'This email is already invited.' : message(error))
+      setBusy(false)
+      return
+    }
+    setInvitations((current) => [...current, data])
+    setEmail('')
+    await send(data)
+    setBusy(false)
+  }
+
+  async function retry(invitation: Invitation) {
+    setError('')
+    setNotice('')
+    setBusy(true)
+    await send(invitation)
+    setBusy(false)
+  }
+
+  async function remove(invitation: Invitation) {
+    if (!window.confirm(`Remove ${invitation.email} from the invite list? Existing check-ins will remain.`)) return
+    setError('')
+    setNotice('')
+    setBusy(true)
+    const { error } = await supabase.from('event_invitations').delete().eq('id', invitation.id).select('id').single()
+    setBusy(false)
+    if (error) {
+      setError(message(error))
+      return
+    }
+    setInvitations((current) => current.filter((item) => item.id !== invitation.id))
+    setNotice('Invitation removed. Existing check-ins were not changed.')
+  }
+
+  return (
+    <section className="invitations">
+      <h2>Invitations</h2>
+      <p className="muted">Add an email to send an invitation. Removing it does not remove existing check-ins.</p>
+      <form onSubmit={add}>
+        <label htmlFor="invitation-email">Invitee email</label>
+        <input id="invitation-email" type="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <button type="submit" disabled={busy}>{busy ? 'Please wait...' : 'Add and send invitation'}</button>
+      </form>
+      {error && <Notice text={error} error />}
+      {notice && <Notice text={notice} />}
+      {loading ? <p className="muted">Loading invitations...</p> : invitations.length > 0 && (
+        <ul className="invitation-list">
+          {invitations.map((invitation) => (
+            <li key={invitation.id}>
+              <div><strong>{invitation.email}</strong><span>{invitation.sent_at ? 'Email accepted for delivery' : 'Email not sent'}</span></div>
+              <div className="invitation-actions">
+                {!invitation.sent_at && <button type="button" className="secondary-button" disabled={busy} onClick={() => void retry(invitation)}>Retry email</button>}
+                <button type="button" className="danger-button" disabled={busy} onClick={() => void remove(invitation)}>Remove</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: User | null }) {
   const [event, setEvent] = useState<Event | null>(null)
   const [attendees, setAttendees] = useState<Attendance[]>([])
+  const [attendeeCount, setAttendeeCount] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -302,6 +544,7 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
   const [editDescription, setEditDescription] = useState('')
   const [editAddress, setEditAddress] = useState('')
   const [editIsPublic, setEditIsPublic] = useState(true)
+  const [editCheckInSettings, setEditCheckInSettings] = useState<CheckInSettings>(defaultCheckInSettings)
   const isOwner = Boolean(user && event?.created_by === user.id)
 
   useEffect(() => {
@@ -311,6 +554,7 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
       setError('')
       setEvent(null)
       setAttendees([])
+      setAttendeeCount(null)
       setSuccess('')
       if (!uuidPattern.test(id)) {
         setError('This event link is invalid.')
@@ -318,7 +562,7 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
         return
       }
       const { data, error } = await supabase.from('events')
-        .select('id, title, description, starts_at, created_by, is_public, address').eq('id', id).maybeSingle()
+        .select('id, title, description, starts_at, created_by, is_public, address, invite_only, capacity, check_in_ends_at, check_in_enabled').eq('id', id).maybeSingle()
       if (!active) return
       if (error) {
         setError(message(error))
@@ -332,11 +576,14 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
       }
       setEvent(data)
       if (!checkIn && user?.id === data.created_by) {
-        const result = await supabase.from('attendance').select('id, user_id, display_name, checked_in_at')
+        const result = await supabase.from('attendance').select('id, user_id, display_name, checked_in_at', { count: 'exact' })
           .eq('event_id', id).order('checked_in_at', { ascending: false })
         if (!active) return
         if (result.error) setError(message(result.error))
-        else setAttendees(result.data)
+        else {
+          setAttendees(result.data)
+          setAttendeeCount(result.count)
+        }
       }
       setLoading(false)
     }
@@ -374,14 +621,27 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
   async function updateEvent(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError('')
-    const values = eventValues(editTitle, editDate, editDescription)
+    setSuccess('')
+    if (!event) {
+      setError('Event not found.')
+      return
+    }
+    const startUnchanged = editDate === dateTimeInputValue(event.starts_at)
+    const values = eventValues(editTitle, editDate, editDescription, startUnchanged)
     if (!values) {
       setError(isPastDate(editDate) ? 'Choose a date and time in the future.' : 'Enter a title, valid date and time, and description.')
       return
     }
+    const restrictions = checkInValues(editCheckInSettings)
+    if (!restrictions) {
+      setError('Enter a valid capacity and check-in deadline.')
+      return
+    }
     setSaving(true)
-    const { data, error } = await supabase.from('events').update({ ...values, address: editAddress.trim() || null, is_public: editIsPublic })
-      .eq('id', id).select('id, title, description, starts_at, created_by, is_public, address').single()
+    const { starts_at, ...otherValues } = values
+    const deadlineUnchanged = event.check_in_ends_at !== null && editCheckInSettings.endsAt === dateTimeInputValue(event.check_in_ends_at)
+    const { data, error } = await supabase.from('events').update({ ...otherValues, ...(startUnchanged ? {} : { starts_at }), ...restrictions, ...(deadlineUnchanged ? { check_in_ends_at: event.check_in_ends_at } : {}), address: editAddress.trim() || null, is_public: editIsPublic })
+      .eq('id', id).select('id, title, description, starts_at, created_by, is_public, address, invite_only, capacity, check_in_ends_at, check_in_enabled').single()
     setSaving(false)
     if (error) {
       setError(message(error))
@@ -389,7 +649,15 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
     }
     setEvent(data)
     setEditing(false)
-    setSuccess('Event updated.')
+    const countResult = await supabase.from('attendance').select('id', { count: 'exact', head: true }).eq('event_id', id)
+    if (countResult.error) {
+      setError(`Event updated, but the attendance count could not be checked: ${message(countResult.error)}`)
+      return
+    }
+    setAttendeeCount(countResult.count)
+    setSuccess(data.capacity !== null && countResult.count !== null && data.capacity < countResult.count
+      ? `Event updated. Capacity is below the ${countResult.count} existing check-ins. They remain, but new check-ins are blocked.`
+      : 'Event updated.')
   }
 
   async function deleteEvent() {
@@ -419,13 +687,16 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
                 <p className="eyebrow">{checkIn ? 'EVENT CHECK-IN' : 'EVENT DETAILS'}</p>
                 <h1>{event.title}</h1>
                 <p className="event-date">{formatDate(event.starts_at)}</p>
-                {isOwner && <p className="event-visibility">{event.is_public ? 'Public event' : 'Private (unlisted) event'}</p>}
+                {isOwner && <p className="event-visibility">{event.is_public ? 'Public event' : 'Unlisted event'}</p>}
                 <p className="preserve-lines">{event.description}</p>
                 {event.address && <p className="event-address">Location: <a href={mapsSearchUrl(event.address)} target="_blank" rel="noopener noreferrer">{event.address} (open in Google Maps)</a></p>}
               </div>
               {checkIn ? (
                 <section className="panel narrow">
                   <h2>Check in</h2>
+                {event.invite_only && <p className="muted">Check-in requires an invitation and a matching verified email.</p>}
+                {!event.check_in_enabled && <p className="muted">The organizer has closed check-in.</p>}
+                {event.check_in_ends_at && <p className="muted">Check-in ends {formatDate(event.check_in_ends_at)}.</p>}
                 {user ? (
                   <>
                     <p className="muted">Your check-in will be saved to your account.</p>
@@ -459,17 +730,18 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
                             <label htmlFor="edit-title">Event title</label>
                             <input id="edit-title" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} maxLength={120} required />
                             <label htmlFor="edit-date">Date and time</label>
-                            <input id="edit-date" type="datetime-local" min={dateTimeLocalMinimum()} value={editDate} onChange={(e) => setEditDate(e.target.value)} required />
+                            <input id="edit-date" type="datetime-local" min={editDate === dateTimeInputValue(event.starts_at) && isPastDate(editDate) ? undefined : dateTimeLocalMinimum()} value={editDate} onChange={(e) => setEditDate(e.target.value)} required />
                             <label htmlFor="edit-description">Description</label>
                             <textarea id="edit-description" value={editDescription} onChange={(e) => setEditDescription(e.target.value)} maxLength={2000} required rows={4} />
                             <label htmlFor="edit-address">Address (optional)</label>
                             <input id="edit-address" value={editAddress} onChange={(e) => setEditAddress(e.target.value)} maxLength={300} />
                             <label htmlFor="edit-visibility">Visibility</label>
-                            <select id="edit-visibility" value={editIsPublic ? 'public' : 'private'} onChange={(e) => setEditIsPublic(e.target.value === 'public')} aria-describedby="edit-visibility-help">
+                            <select id="edit-visibility" value={editIsPublic ? 'public' : 'unlisted'} onChange={(e) => setEditIsPublic(e.target.value === 'public')} aria-describedby="edit-visibility-help">
                               <option value="public">Public - listed in events</option>
-                              <option value="private">Private - not listed</option>
+                              <option value="unlisted">Unlisted - not shown in events</option>
                             </select>
-                            <small id="edit-visibility-help">Private events are unlisted, not access-restricted. Anyone can view them via a link or the API.</small>
+                            <small id="edit-visibility-help">Unlisted events are not access-restricted. Anyone can view them via a link or the API.</small>
+                            <CheckInFields prefix="edit" settings={editCheckInSettings} onChange={setEditCheckInSettings} attendeeCount={attendeeCount} />
                             <button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save changes'}</button>
                             <button className="text-button" type="button" onClick={() => setEditing(false)}>Cancel</button>
                           </form>
@@ -481,8 +753,15 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
                               setEditDescription(event.description)
                               setEditAddress(event.address ?? '')
                               setEditIsPublic(event.is_public)
+                              setEditCheckInSettings({
+                                inviteOnly: event.invite_only,
+                                capacity: event.capacity?.toString() ?? '',
+                                endsAt: event.check_in_ends_at ? dateTimeInputValue(event.check_in_ends_at) : '',
+                                enabled: event.check_in_enabled,
+                              })
                               setEditing(true)
                               setError('')
+                              setSuccess('')
                             }}>Edit event</button>
                             <button type="button" className="danger-button" onClick={() => void deleteEvent()} disabled={deleting}>{deleting ? 'Deleting...' : 'Delete event'}</button>
                           </div>
@@ -493,12 +772,13 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
                   <section>
                     {isOwner ? (
                       <>
-                        <div className="section-heading"><div><p className="eyebrow">WHO'S HERE</p><h2>Attendees</h2></div><span className="count">{attendees.length}</span></div>
+                        <div className="section-heading"><div><p className="eyebrow">WHO'S HERE</p><h2>Attendees</h2></div><span className="count">{attendeeCount ?? attendees.length}</span></div>
                         {attendees.length === 0 && !error ? <div className="empty"><h3>No check-ins yet</h3><p>Share the link to start collecting attendance.</p></div> : (
                           <ul className="attendance-list">
                             {attendees.map((attendee) => <li key={attendee.id}><div><strong>{attendee.display_name}</strong></div><time dateTime={attendee.checked_in_at}>{formatDate(attendee.checked_in_at)}</time></li>)}
                           </ul>
                         )}
+                        <Invitations eventId={id} />
                       </>
                     ) : <div className="empty"><h3>Attendee list is private</h3><p>Only the event organizer can view check-in details.</p></div>}
                   </section>
@@ -506,6 +786,7 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
               )}
             </>
           )}
+          {!checkIn && success && <Notice text={success} />}
           {error && <Notice text={error} error />}
         </>
       )}
@@ -549,6 +830,7 @@ function HistoryPage({ user }: { user: User }) {
 function App() {
   const route = useRoute()
   const routePath = route.split('?')[0]
+  const authCallbackError = !route.startsWith('/') && new URLSearchParams(route).has('error')
   const eventMatch = routePath.match(/^\/(event|check-in)\/([^/]+)$/)
   const [user, setUser] = useState<User | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
@@ -562,10 +844,11 @@ function App() {
       setAuthLoading(false)
       if (error) setAuthError(message(error))
     })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user ?? null)
       setAuthLoading(false)
       setAuthError('')
+      if (event === 'PASSWORD_RECOVERY') window.location.hash = '/reset-password'
     })
     return () => {
       active = false
@@ -589,9 +872,9 @@ function App() {
         <nav aria-label="Main navigation"><a href="#/" className={routePath === '/' ? 'active' : ''}>Events</a>{user && <a href="#/history" className={routePath === '/history' ? 'active' : ''}>My history</a>}{user ? <><span className="account-email">{user.email}</span><button className="nav-button" type="button" onClick={() => void signOut()}>Sign out</button></> : <a href="#/sign-in" className={routePath === '/sign-in' ? 'active' : ''}>Sign in</a>}</nav>
       </header>
       <main>
-        <div className="privacy-note"><strong>Privacy:</strong> Private events are unlisted, not access-restricted. Sign-in is required to create events and check in; attendance details are visible only to event organizers and the attendee.</div>
+        <div className="privacy-note"><strong>Privacy:</strong> Unlisted events are not access-restricted. Sign-in is required to create events and check in; attendance details are visible only to event organizers and the attendee.</div>
         {authError && <Notice text={authError} error />}
-        {routePath === '/' ? <EventsPage key={user?.id ?? 'anonymous'} user={user} /> : routePath === '/sign-in' ? <AuthPage route={route} user={user} authLoading={authLoading} /> : routePath === '/history' ? user ? <HistoryPage user={user} /> : <section className="panel auth-panel"><h1>Sign in to view your history.</h1><a className="button auth-link" href="#/sign-in?next=%2Fhistory">Sign in</a></section> : eventMatch ? <EventPage key={`${eventMatch[2]}:${user?.id ?? 'anonymous'}`} id={eventMatch[2]} checkIn={eventMatch[1] === 'check-in'} user={user} /> : <><h1>Page not found</h1><a href="#/">Return to events</a></>}
+        {routePath === '/' ? <EventsPage key={user?.id ?? 'anonymous'} user={user} /> : routePath === '/sign-in' ? <AuthPage route={route} user={user} authLoading={authLoading} /> : routePath === '/forgot-password' ? <ForgotPasswordPage /> : routePath === '/reset-password' ? <ResetPasswordPage user={user} authLoading={authLoading} /> : authCallbackError ? <section className="panel auth-panel"><h1>Link unavailable.</h1><p className="muted">This sign-in or recovery link is invalid or has expired.</p><a className="text-button" href="#/forgot-password">Request a new password reset link</a></section> : routePath === '/history' ? user ? <HistoryPage user={user} /> : <section className="panel auth-panel"><h1>Sign in to view your history.</h1><a className="button auth-link" href="#/sign-in?next=%2Fhistory">Sign in</a></section> : eventMatch ? <EventPage key={`${eventMatch[2]}:${user?.id ?? 'anonymous'}`} id={eventMatch[2]} checkIn={eventMatch[1] === 'check-in'} user={user} /> : <><h1>Page not found</h1><a href="#/">Return to events</a></>}
       </main>
       <footer>GATHER <span>·</span> Made for getting together.</footer>
     </div>

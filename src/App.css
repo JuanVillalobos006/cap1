@@ -83,6 +83,18 @@ button:disabled { opacity: .6; cursor: wait; }
 .owner-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
 .owner-actions form h3 { margin-bottom: 8px; }
 .owner-actions form > button + button { margin-left: 10px; }
+.check-in-settings { margin: 20px 0 0; padding: 14px; border: 1px solid #dfe5dc; border-radius: 8px; }
+.check-in-settings legend { padding: 0 5px; font-size: 13px; font-weight: 700; }
+.checkbox-label { display: flex; align-items: center; gap: 8px; }
+.checkbox-label input { width: auto; margin: 0; }
+.invitations { margin-top: 40px; }
+.invitations > .muted { margin-top: 10px; }
+.invitation-list { list-style: none; margin: 20px 0 0; padding: 0; }
+.invitation-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #e3e8df; }
+.invitation-list strong, .invitation-list span { display: block; overflow-wrap: anywhere; }
+.invitation-list span { color: #7a8578; font-size: 12px; margin-top: 4px; }
+.invitation-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.invitation-actions button { padding: 8px; font-size: 12px; }
 .history-search { max-width: 720px; }
 .history-search label { margin-top: 0; }
 .search-row { display: flex; gap: 10px; }

@@ -20,19 +20,30 @@ Required setup and verification
 - (DONE) Existing events/check-ins created before this migration cannot be automatically assigned to accounts. Legacy events have no owner; legacy check-ins do not appear in account history.
 
 Decisions already chosen
-- Event discovery: public events are listed; private events are unlisted, not access-restricted. Owners see both in My events.
-- Check-in: signed-in users only; anyone signed in may check in to a public or unlisted event. A link/QR is for navigation, not access control.
+- Event discovery: public events are listed; unlisted events are not access-restricted. Owners see both in My events.
+- Check-in: signed-in users only; invite-only, capacity, deadline, and manual closure can restrict check-in. A link/QR is for navigation, not access control.
 - Attendee visibility: event owner only; attendees can see their own history.
 
 Implemented; apply `supabase/migrations/20261206190000_event_visibility_and_address.sql`:
-- Owners can set visibility to public or private (unlisted) when creating or editing an event.
+- Owners can set visibility to public or unlisted when creating or editing an event.
 - Owners can add an optional address that opens in Google Maps on the event and check-in pages.
-- Test public/private listing, direct-link access, visibility changes, and address links after applying the migration.
+- Test public/unlisted listing, direct-link access, visibility changes, and address links after applying the migration.
+
+Implemented in code; setup and live verification still needed:
+- Apply `supabase/migrations/20261206200000_check_in_restrictions.sql`.
+- Deploy `send-event-invitation`, set its Resend and app URL secrets, and enable email confirmation as described in README.
+- Owners can invite by email, select invite-only check-in, set capacity or a deadline, and manually close/reopen check-in.
+- Invitation email delivery is limited to 20 attempts per organizer per hour and can be retried on failure.
+- A lower capacity keeps existing check-ins and warns the owner while blocking new check-ins.
+- Verify invited/uninvited/unconfirmed accounts, email delivery, capacity races, deadline, and manual closure against Supabase.
 
 Possible future work
 - Consider adding an online meeting link if needed.
-- Add invite-only events, event capacity, or a way to close check-in only if the intended users need those rules.
 
 
 bugs:
 - (FIXED) Event creation and editing reject dates in the past; the database trigger also blocks past start times.
+- (FIXED) Local date/time conversion around daylight-saving transitions; unchanged deadlines retain their original timestamp.
+
+Account recovery
+- Password reset is implemented; configure the allowed Supabase redirect URL and test email delivery and expired links.
