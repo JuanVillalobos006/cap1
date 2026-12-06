@@ -36,11 +36,24 @@ function dateTimeInputValue(value: string): string {
   return date.toISOString().slice(0, 16)
 }
 
+function dateTimeLocalMinimum(): string {
+  const date = new Date()
+  date.setSeconds(0, 0)
+  date.setMinutes(date.getMinutes() + 1)
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset())
+  return date.toISOString().slice(0, 16)
+}
+
+function isPastDate(value: string): boolean {
+  const timestamp = new Date(value).getTime()
+  return value !== '' && !Number.isNaN(timestamp) && timestamp <= Date.now()
+}
+
 function eventValues(title: string, date: string, description: string) {
   const cleanTitle = title.trim()
   const cleanDescription = description.trim()
   const start = new Date(date)
-  if (!cleanTitle || cleanTitle.length > 120 || !cleanDescription || cleanDescription.length > 2000 || !date || Number.isNaN(start.getTime())) {
+  if (!cleanTitle || cleanTitle.length > 120 || !cleanDescription || cleanDescription.length > 2000 || !date || Number.isNaN(start.getTime()) || start.getTime() <= Date.now()) {
     return null
   }
   return { title: cleanTitle, description: cleanDescription, starts_at: start.toISOString() }
@@ -180,7 +193,7 @@ function EventsPage({ user }: { user: User | null }) {
     setSuccess('')
     const values = eventValues(title, date, description)
     if (!values) {
-      setError('Enter a title, valid date and time, and description.')
+      setError(isPastDate(date) ? 'Choose a date and time in the future.' : 'Enter a title, valid date and time, and description.')
       return
     }
     if (!user) {
@@ -219,7 +232,7 @@ function EventsPage({ user }: { user: User | null }) {
                 <label htmlFor="title">Event title</label>
                 <input id="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Community meetup" maxLength={120} required />
                 <label htmlFor="date">Date and time</label>
-                <input id="date" type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} required />
+                <input id="date" type="datetime-local" min={dateTimeLocalMinimum()} value={date} onChange={(e) => setDate(e.target.value)} required />
                 <label htmlFor="description">Description</label>
                 <textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What's this event about?" maxLength={2000} required rows={4} />
                 <button type="submit" disabled={saving}>{saving ? 'Creating...' : 'Create event'}</button>
@@ -343,7 +356,7 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
     setError('')
     const values = eventValues(editTitle, editDate, editDescription)
     if (!values) {
-      setError('Enter a title, valid date and time, and description.')
+      setError(isPastDate(editDate) ? 'Choose a date and time in the future.' : 'Enter a title, valid date and time, and description.')
       return
     }
     setSaving(true)
@@ -424,7 +437,7 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
                             <label htmlFor="edit-title">Event title</label>
                             <input id="edit-title" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} maxLength={120} required />
                             <label htmlFor="edit-date">Date and time</label>
-                            <input id="edit-date" type="datetime-local" value={editDate} onChange={(e) => setEditDate(e.target.value)} required />
+                            <input id="edit-date" type="datetime-local" min={dateTimeLocalMinimum()} value={editDate} onChange={(e) => setEditDate(e.target.value)} required />
                             <label htmlFor="edit-description">Description</label>
                             <textarea id="edit-description" value={editDescription} onChange={(e) => setEditDescription(e.target.value)} maxLength={2000} required rows={4} />
                             <button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save changes'}</button>

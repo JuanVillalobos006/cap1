@@ -96,8 +96,9 @@ Create an account or sign in from the header. Signed-in users can create events;
 events are publicly listed and can be opened by anyone. Event owners can edit
 or delete their events and view attendee names and check-in times. Attendees
 must sign in to check in, and each account can check in once per event.
-Signed-in users can see their own attendance under **My history**. Times are
-entered and displayed in the browser's local time zone.
+Event start times must be in the future. Signed-in users can see their own
+attendance under **My history**. Times are entered and displayed in the
+browser's local time zone.
 
 A link containing `localhost` only works on the device running Vite. Deploy the
 app to an accessible URL before sharing links or scanning QR codes on other
@@ -124,6 +125,6 @@ legacy check-ins do not appear in account history.
 
 Run `npm run build` and `npm run lint`. For a manual end-to-end check, create
 accounts for an organizer and attendee, create an event, check in, try a
-duplicate check-in, and verify owner attendee visibility, attendee history, and
-that another account cannot edit or delete the event. Apply all SQL migrations
-first.
+duplicate check-in, verify a past event time is rejected, and check owner
+attendee visibility, attendee history, and that another account cannot edit or
+delete the event. Apply all SQL migrations first.

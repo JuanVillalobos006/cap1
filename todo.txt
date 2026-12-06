@@ -14,16 +14,25 @@ Implemented in the app and database migration
 - Attendance history belongs to the signed-in account. Answer: yes.
 
 Required setup and verification
-- Apply `supabase/migrations/20261206000000_accounts_and_event_ownership.sql` after the initial migration.
-- Enable Supabase Email authentication and configure the local/deployed Site URL and redirect URLs.
-- Manually test with an organizer, an attendee, and a different signed-in user: create/edit/delete, check in twice, verify account history, and verify another user cannot manage the event or see its attendee list.
-- Existing events/check-ins created before this migration cannot be automatically assigned to accounts. Legacy events have no owner; legacy check-ins do not appear in account history.
+- (DONE) Apply `supabase/migrations/20261206000000_accounts_and_event_ownership.sql` after the initial migration.
+- (DONE) Enable Supabase Email authentication and configure the local/deployed Site URL and redirect URLs.
+- (DONE) Manually test with an organizer, an attendee, and a different signed-in user: create/edit/delete, check in twice, verify account history, and verify another user cannot manage the event or see its attendee list.
+- (DONE) Existing events/check-ins created before this migration cannot be automatically assigned to accounts. Legacy events have no owner; legacy check-ins do not appear in account history.
 
 Decisions already chosen
 - Event discovery: public event list; owner-only management controls.
 - Check-in: signed-in users only; anyone signed in may check in to a listed event. A link/QR is for navigation, not access control.
 - Attendee visibility: event owner only; attendees can see their own history.
 
+to be implemented:
+- visibility: owner can make an event public, or private (users will need the link or qr code to checkin)
+- attendee visibility: implement, but make not visible the default
+
 Possible future work
 - Location: decide whether an event needs a physical address, an online meeting link, or both. If needed, start with an optional location and clickable external map link.
 - Add invite-only events, event capacity, or a way to close check-in only if the intended users need those rules.
+
+
+bugs:
+- (FIXED) Event creation and editing reject dates in the past; the database trigger also blocks past start times.
+- Apply `supabase/migrations/20261206180000_prevent_past_event_starts.sql` to the Supabase project.
