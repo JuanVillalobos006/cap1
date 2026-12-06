@@ -19,7 +19,7 @@ main { min-height: calc(100vh - 163px); padding: 22px 0 65px; }
 .section-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; transition: margin-bottom 250ms ease; }
 .collapsible { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 250ms ease, visibility 0s linear 250ms; }
 .collapsible.open { grid-template-rows: 1fr; visibility: visible; transition-delay: 0s; }
-.collapsible-inner { min-height: 0; overflow: hidden; padding: 4px; margin: -4px; }
+.collapsible-inner { min-height: 0; overflow: hidden; padding: 8px; margin: -8px; }
 h2 { font: 700 22px system-ui, sans-serif; letter-spacing: -.6px; margin: 0; }
 h3 { font: 700 17px system-ui, sans-serif; margin: 0; }
 p { margin: 0; }
