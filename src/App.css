@@ -6,6 +6,9 @@
 nav { display: flex; gap: 30px; }
 nav a { font-size: 14px; color: #737d72; text-decoration: none; font-weight: 700; }
 nav a.active, nav a:hover { color: #315940; }
+.account-email { color: #737d72; font-size: 13px; align-self: center; }
+.nav-button { padding: 6px 10px; color: #345b44; background: #eef4ea; }
+.nav-button:hover { background: #dfeadb; }
 main { min-height: calc(100vh - 163px); padding: 22px 0 65px; }
 .privacy-note { font-size: 13px; padding: 11px 15px; color: #65552c; background: #fbf5dd; border: 1px solid #ece1b8; border-radius: 8px; }
 .page-heading { padding: 60px 0 45px; max-width: 700px; }
@@ -32,7 +35,20 @@ button:hover, .button:hover { background: #274c37; }
 button:disabled { opacity: .6; cursor: wait; }
 .button.secondary { display: block; margin-top: 14px; background: #eef4ea; color: #345b44; }
 .button.secondary:hover { background: #dfeadb; }
+.auth-link { display: inline-block; margin-top: 18px; }
+.auth-panel { max-width: 520px; margin: 55px auto; }
+.auth-panel h1 { font: 800 32px/1.2 system-ui, sans-serif; letter-spacing: -1px; margin: 8px 0 12px; }
+.auth-panel .muted { margin-bottom: 12px; }
+.text-button { display: block; margin-top: 14px; padding: 8px 0; color: #345b44; background: transparent; text-align: left; }
+.text-button:hover { color: #274c37; background: transparent; text-decoration: underline; }
+.secondary-button { color: #345b44; background: #eef4ea; }
+.secondary-button:hover { background: #dfeadb; }
+.danger-button { color: #a33e2d; background: #fff0ec; }
+.danger-button:hover { background: #f9ddd5; }
 .event-list { display: grid; gap: 12px; }
+.event-filters { display: flex; gap: 8px; margin: -10px 0 16px; }
+.event-filters button { padding: 8px 12px; color: #567852; background: #eef4ea; font-size: 13px; }
+.event-filters button.selected { color: white; background: #345b44; }
 .event-card { display: flex; justify-content: space-between; gap: 20px; background: white; border: 1px solid #e3e8df; border-radius: 12px; padding: 20px; text-decoration: none; }
 .event-card:hover { border-color: #9eb69a; }
 .event-card h3 { margin: 6px 0; }
@@ -61,6 +77,10 @@ button:disabled { opacity: .6; cursor: wait; }
 .attendance-list strong, .attendance-list span { display: block; overflow-wrap: anywhere; }
 .attendance-list span, .attendance-list time { color: #849080; font-size: 12px; margin-top: 4px; }
 .attendance-list time { text-align: right; }
+.owner-actions { margin-top: 24px; padding-top: 20px; border-top: 1px solid #e3e8df; }
+.owner-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+.owner-actions form h3 { margin-bottom: 8px; }
+.owner-actions form > button + button { margin-left: 10px; }
 .history-search { max-width: 720px; }
 .history-search label { margin-top: 0; }
 .search-row { display: flex; gap: 10px; }
@@ -70,8 +90,9 @@ footer { border-top: 1px solid #dde2d8; padding: 24px 0; color: #8c9789; font-si
 footer span { padding: 0 6px; }
 @media (max-width: 720px) {
   .app-shell { padding: 0 20px; }
-  .site-header { padding: 20px 0; }
-  nav { gap: 17px; }
+  .site-header { padding: 20px 0; align-items: flex-start; gap: 16px; }
+  nav { gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+  .account-email { display: none; }
   .brand { font-size: 21px; }
   .page-heading { padding: 42px 0 30px; }
   .page-heading h1 { letter-spacing: -1.5px; }

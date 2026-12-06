@@ -56,7 +56,14 @@ Replace both values and save the file, without adding quotes or spaces around
 Never put a secret or `service_role` key in a `VITE_` variable: those values
 are sent to the browser.
 
-### 4. Start and verify
+### 4. Enable email sign-in
+
+In the Supabase project's Auth settings, enable the Email provider and configure
+the Site URL and allowed redirect URLs for your local app and deployed site.
+The app supports email and password sign-up/sign-in. If email confirmation is
+enabled, new users must confirm their email before signing in.
+
+### 5. Start and verify
 
 In the VS Code terminal, run:
 
@@ -68,10 +75,14 @@ Open the local URL printed in the terminal (usually `http://localhost:5173`).
 Leave the server running while you work; stop it with **Ctrl+C**. Restart it
 after changing `.env.local`.
 
-To check the full workflow, create an event, open it, follow its check-in link,
-and check in with a name and member ID. Try the same ID again to confirm the
-duplicate is rejected. Return to the event to see the attendee, then look up
-the ID under **My history**. This creates data in the selected Supabase project.
+Apply the migrations in `supabase/migrations` to the selected Supabase project
+in filename order. To check the full workflow, create an account, sign in,
+create an event, and open it. Follow its check-in link, sign in as an attendee,
+and check in with a display name. Try checking in again to confirm the duplicate
+is rejected. As the organizer, verify the attendee list and edit/delete controls;
+as the attendee, verify the event appears under **My history**. Sign in as a
+different account and confirm it cannot edit/delete the event or see its
+attendee list. This creates data in the selected Supabase project.
 
 If the app reports missing environment variables, check the file name, variable
 names, and values, then restart Vite. If it reports that a table is missing,
@@ -81,11 +92,11 @@ API and migration policies.
 
 ## Using the app
 
-Create an event on the Events page, open it, and share its check-in link or QR
-code. Each attendee enters a display name and a member ID. IDs are normalized
-to lowercase and must contain only letters, numbers, underscores, or hyphens.
-Use the same ID at every event to find attendance under **My history**.
-The database prevents duplicate check-ins for the same event and ID. Times are
+Create an account or sign in from the header. Signed-in users can create events;
+events are publicly listed and can be opened by anyone. Event owners can edit
+or delete their events and view attendee names and check-in times. Attendees
+must sign in to check in, and each account can check in once per event.
+Signed-in users can see their own attendance under **My history**. Times are
 entered and displayed in the browser's local time zone.
 
 A link containing `localhost` only works on the device running Vite. Deploy the
@@ -93,17 +104,26 @@ app to an accessible URL before sharing links or scanning QR codes on other
 devices. The app uses hash-based routes so direct check-in links also work on
 static hosting.
 
-## Open-access demo limitations
+## Access and privacy
 
-There are no accounts or verified identities. Anyone can create an event,
-check in under someone else's ID, and read all attendance and history. Member
-IDs are not passwords or secrets. The migration intentionally grants public
-read and insert access; it does not grant update or delete access. Do not use
-this configuration for private or sensitive data. Authentication, ownership,
-access policies, and abuse prevention are needed before a production rollout.
+Events and their descriptions are publicly listed. Creating events, checking
+in, and viewing attendance history require an account. Supabase Row Level
+Security (RLS) restricts event changes and attendee lists to the event owner;
+attendees can view only their own history. These rules are enforced by the
+database as well as the UI.
+
+Email addresses must be verified only if email confirmation is enabled in
+Supabase Auth. This demo does not include invite-only events, moderation,
+password reset UI, rate limiting, or abuse prevention. Do not use it for
+sensitive data without reviewing the deployment's security and operational
+requirements. Events and check-ins created before the accounts migration cannot
+be automatically attributed to an account; legacy events have no owner and
+legacy check-ins do not appear in account history.
 
 ## Checks
 
-Run `npm run build` and `npm run lint`. For a manual end-to-end check, create an
-event, open its check-in link, check in, try the same ID again, then verify the
-attendee list and member history. The SQL migration must be applied first.
+Run `npm run build` and `npm run lint`. For a manual end-to-end check, create
+accounts for an organizer and attendee, create an event, check in, try a
+duplicate check-in, and verify owner attendee visibility, attendee history, and
+that another account cannot edit or delete the event. Apply all SQL migrations
+first.
