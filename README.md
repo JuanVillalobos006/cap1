@@ -92,9 +92,11 @@ API and migration policies.
 
 ## Using the app
 
-Create an account or sign in from the header. Signed-in users can create events;
-events are publicly listed and can be opened by anyone. Event owners can edit
-or delete their events and view attendee names and check-in times. Attendees
+Create an account or sign in from the header. Signed-in users can create events
+and choose whether to list them publicly. Owners can find both public and
+private events under **My events**, change their visibility, edit or delete
+them, and view attendee names and check-in times. An optional address appears
+on the event and check-in pages as a link to Google Maps. Attendees
 must sign in to check in, and each account can check in once per event.
 Event start times must be in the future. Signed-in users can see their own
 attendance under **My history**. Times are entered and displayed in the
@@ -107,8 +109,11 @@ static hosting.
 
 ## Access and privacy
 
-Events and their descriptions are publicly listed. Creating events, checking
-in, and viewing attendance history require an account. Supabase Row Level
+Private events are merely unlisted: they are not access-restricted, and event
+details (including addresses) remain accessible via direct links and the
+Supabase API. Do not treat the link as a secret or put sensitive information in
+an event. Creating events, checking in, and viewing attendance history require
+an account. Supabase Row Level
 Security (RLS) restricts event changes and attendee lists to the event owner;
 attendees can view only their own history. These rules are enforced by the
 database as well as the UI.
@@ -123,8 +128,12 @@ legacy check-ins do not appear in account history.
 
 ## Checks
 
-Run `npm run build` and `npm run lint`. For a manual end-to-end check, create
+Run `npm run build`, `npm run lint`, and
+`node --experimental-strip-types --test tests/eventDisplay.test.mjs`. For a manual end-to-end check, create
 accounts for an organizer and attendee, create an event, check in, try a
 duplicate check-in, verify a past event time is rejected, and check owner
 attendee visibility, attendee history, and that another account cannot edit or
-delete the event. Apply all SQL migrations first.
+delete the event. Create a private event with an address: verify it is absent
+from the public list, appears under the owner's **My events**, opens through
+its shared link, and links to the address in Google Maps. Switch its visibility
+and verify the public list updates. Apply all SQL migrations first.

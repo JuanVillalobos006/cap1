@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { QRCodeSVG } from 'qrcode.react'
 import { supabase } from './lib/supabaseClient'
+import { mapsSearchUrl, visibleEvents } from './lib/eventDisplay'
 import './App.css'
 
 type Event = {
@@ -11,6 +12,8 @@ type Event = {
   description: string
   starts_at: string
   created_by: string | null
+  is_public: boolean
+  address: string | null
 }
 
 type Attendance = {
@@ -171,13 +174,18 @@ function EventsPage({ user }: { user: User | null }) {
   const [title, setTitle] = useState('')
   const [date, setDate] = useState('')
   const [description, setDescription] = useState('')
+  const [address, setAddress] = useState('')
+  const [isPublic, setIsPublic] = useState(true)
   const [success, setSuccess] = useState('')
   const [showMine, setShowMine] = useState(false)
+  const userId = user?.id
 
   useEffect(() => {
     let active = true
     async function load() {
-      const { data, error } = await supabase.from('events').select('id, title, description, starts_at, created_by').order('starts_at')
+      let query = supabase.from('events').select('id, title, description, starts_at, created_by, is_public, address')
+      query = userId ? query.or(`is_public.eq.true,created_by.eq.${userId}`) : query.eq('is_public', true)
+      const { data, error } = await query.order('starts_at')
       if (!active) return
       if (error) setLoadError(message(error))
       else setEvents(data)
@@ -185,7 +193,7 @@ function EventsPage({ user }: { user: User | null }) {
     }
     void load()
     return () => { active = false }
-  }, [])
+  }, [userId])
 
   async function createEvent(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -202,8 +210,8 @@ function EventsPage({ user }: { user: User | null }) {
     }
     setSaving(true)
     const { data, error } = await supabase.from('events')
-      .insert({ ...values, created_by: user.id })
-      .select('id, title, description, starts_at, created_by').single()
+      .insert({ ...values, created_by: user.id, address: address.trim() || null, is_public: isPublic })
+      .select('id, title, description, starts_at, created_by, is_public, address').single()
     setSaving(false)
     if (error) {
       setError(message(error))
@@ -213,10 +221,12 @@ function EventsPage({ user }: { user: User | null }) {
     setTitle('')
     setDate('')
     setDescription('')
-    setSuccess('Event created. Open it to share its check-in link.')
+    setAddress('')
+    setIsPublic(true)
+    setSuccess(isPublic ? 'Event created. Open it to share its check-in link.' : 'Event created. Find it under My events to share its check-in link.')
   }
 
-  const visibleEvents = showMine && user ? events.filter((event) => event.created_by === user.id) : events
+  const listedEvents = visibleEvents(events, user?.id, showMine && Boolean(user))
 
   return (
     <>
@@ -235,6 +245,14 @@ function EventsPage({ user }: { user: User | null }) {
                 <input id="date" type="datetime-local" min={dateTimeLocalMinimum()} value={date} onChange={(e) => setDate(e.target.value)} required />
                 <label htmlFor="description">Description</label>
                 <textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What's this event about?" maxLength={2000} required rows={4} />
+                <label htmlFor="address">Address (optional)</label>
+                <input id="address" value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300} placeholder="Street address or venue" />
+                <label htmlFor="visibility">Visibility</label>
+                <select id="visibility" value={isPublic ? 'public' : 'private'} onChange={(e) => setIsPublic(e.target.value === 'public')} aria-describedby="visibility-help">
+                  <option value="public">Public - listed in events</option>
+                  <option value="private">Private - not listed</option>
+                </select>
+                <small id="visibility-help">Private events are unlisted, not access-restricted. Anyone can view them via a link or the API.</small>
                 <button type="submit" disabled={saving}>{saving ? 'Creating...' : 'Create event'}</button>
               </form>
               {success && <Notice text={success} />}
@@ -245,16 +263,16 @@ function EventsPage({ user }: { user: User | null }) {
           )}
         </section>
         <section>
-          <div className="section-heading"><div><p className="eyebrow">THE CALENDAR</p><h2>Events</h2></div><span className="count">{visibleEvents.length}</span></div>
+          <div className="section-heading"><div><p className="eyebrow">THE CALENDAR</p><h2>Events</h2></div><span className="count">{listedEvents.length}</span></div>
           {loadError && <Notice text={loadError} error />}
           {user && <div className="event-filters"><button type="button" className={!showMine ? 'selected' : ''} onClick={() => setShowMine(false)}>All events</button><button type="button" className={showMine ? 'selected' : ''} onClick={() => setShowMine(true)}>My events</button></div>}
-          {loading ? <p className="muted">Loading events...</p> : loadError ? null : visibleEvents.length === 0 ? (
-            <div className="empty"><span aria-hidden="true">✦</span><h3>No events yet</h3><p>Create your first event to get started.</p></div>
+          {loading ? <p className="muted">Loading events...</p> : loadError ? null : listedEvents.length === 0 ? (
+            <div className="empty"><span aria-hidden="true">✦</span><h3>No events yet</h3><p>{showMine && user ? 'Your created events will appear here.' : 'No public events are listed.'}</p></div>
           ) : (
             <div className="event-list">
-              {visibleEvents.map((event) => (
+              {listedEvents.map((event) => (
                 <a className="event-card" href={`#/event/${event.id}`} key={event.id}>
-                  <div><p className="event-date">{formatDate(event.starts_at)}{event.created_by === user?.id ? ' · YOUR EVENT' : ''}</p><h3>{event.title}</h3><p className="event-description">{event.description}</p></div>
+                  <div><p className="event-date">{formatDate(event.starts_at)}{event.created_by === user?.id ? ' · YOUR EVENT' : ''}{!event.is_public ? ' · UNLISTED' : ''}</p><h3>{event.title}</h3><p className="event-description">{event.description}</p></div>
                   <span className="arrow" aria-hidden="true">↗</span>
                 </a>
               ))}
@@ -282,6 +300,8 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
   const [editTitle, setEditTitle] = useState('')
   const [editDate, setEditDate] = useState('')
   const [editDescription, setEditDescription] = useState('')
+  const [editAddress, setEditAddress] = useState('')
+  const [editIsPublic, setEditIsPublic] = useState(true)
   const isOwner = Boolean(user && event?.created_by === user.id)
 
   useEffect(() => {
@@ -298,7 +318,7 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
         return
       }
       const { data, error } = await supabase.from('events')
-        .select('id, title, description, starts_at, created_by').eq('id', id).maybeSingle()
+        .select('id, title, description, starts_at, created_by, is_public, address').eq('id', id).maybeSingle()
       if (!active) return
       if (error) {
         setError(message(error))
@@ -360,8 +380,8 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
       return
     }
     setSaving(true)
-    const { data, error } = await supabase.from('events').update(values)
-      .eq('id', id).select('id, title, description, starts_at, created_by').single()
+    const { data, error } = await supabase.from('events').update({ ...values, address: editAddress.trim() || null, is_public: editIsPublic })
+      .eq('id', id).select('id, title, description, starts_at, created_by, is_public, address').single()
     setSaving(false)
     if (error) {
       setError(message(error))
@@ -399,7 +419,9 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
                 <p className="eyebrow">{checkIn ? 'EVENT CHECK-IN' : 'EVENT DETAILS'}</p>
                 <h1>{event.title}</h1>
                 <p className="event-date">{formatDate(event.starts_at)}</p>
+                {isOwner && <p className="event-visibility">{event.is_public ? 'Public event' : 'Private (unlisted) event'}</p>}
                 <p className="preserve-lines">{event.description}</p>
+                {event.address && <p className="event-address">Location: <a href={mapsSearchUrl(event.address)} target="_blank" rel="noopener noreferrer">{event.address} (open in Google Maps)</a></p>}
               </div>
               {checkIn ? (
                 <section className="panel narrow">
@@ -440,6 +462,14 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
                             <input id="edit-date" type="datetime-local" min={dateTimeLocalMinimum()} value={editDate} onChange={(e) => setEditDate(e.target.value)} required />
                             <label htmlFor="edit-description">Description</label>
                             <textarea id="edit-description" value={editDescription} onChange={(e) => setEditDescription(e.target.value)} maxLength={2000} required rows={4} />
+                            <label htmlFor="edit-address">Address (optional)</label>
+                            <input id="edit-address" value={editAddress} onChange={(e) => setEditAddress(e.target.value)} maxLength={300} />
+                            <label htmlFor="edit-visibility">Visibility</label>
+                            <select id="edit-visibility" value={editIsPublic ? 'public' : 'private'} onChange={(e) => setEditIsPublic(e.target.value === 'public')} aria-describedby="edit-visibility-help">
+                              <option value="public">Public - listed in events</option>
+                              <option value="private">Private - not listed</option>
+                            </select>
+                            <small id="edit-visibility-help">Private events are unlisted, not access-restricted. Anyone can view them via a link or the API.</small>
                             <button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save changes'}</button>
                             <button className="text-button" type="button" onClick={() => setEditing(false)}>Cancel</button>
                           </form>
@@ -449,6 +479,8 @@ function EventPage({ id, checkIn, user }: { id: string; checkIn: boolean; user: 
                               setEditTitle(event.title)
                               setEditDate(dateTimeInputValue(event.starts_at))
                               setEditDescription(event.description)
+                              setEditAddress(event.address ?? '')
+                              setEditIsPublic(event.is_public)
                               setEditing(true)
                               setError('')
                             }}>Edit event</button>
@@ -557,9 +589,9 @@ function App() {
         <nav aria-label="Main navigation"><a href="#/" className={routePath === '/' ? 'active' : ''}>Events</a>{user && <a href="#/history" className={routePath === '/history' ? 'active' : ''}>My history</a>}{user ? <><span className="account-email">{user.email}</span><button className="nav-button" type="button" onClick={() => void signOut()}>Sign out</button></> : <a href="#/sign-in" className={routePath === '/sign-in' ? 'active' : ''}>Sign in</a>}</nav>
       </header>
       <main>
-        <div className="privacy-note"><strong>Privacy:</strong> Events are publicly listed. Sign-in is required to create events and check in; attendance details are visible only to event organizers and the attendee.</div>
+        <div className="privacy-note"><strong>Privacy:</strong> Private events are unlisted, not access-restricted. Sign-in is required to create events and check in; attendance details are visible only to event organizers and the attendee.</div>
         {authError && <Notice text={authError} error />}
-        {routePath === '/' ? <EventsPage user={user} /> : routePath === '/sign-in' ? <AuthPage route={route} user={user} authLoading={authLoading} /> : routePath === '/history' ? user ? <HistoryPage user={user} /> : <section className="panel auth-panel"><h1>Sign in to view your history.</h1><a className="button auth-link" href="#/sign-in?next=%2Fhistory">Sign in</a></section> : eventMatch ? <EventPage key={`${eventMatch[2]}:${user?.id ?? 'anonymous'}`} id={eventMatch[2]} checkIn={eventMatch[1] === 'check-in'} user={user} /> : <><h1>Page not found</h1><a href="#/">Return to events</a></>}
+        {routePath === '/' ? <EventsPage key={user?.id ?? 'anonymous'} user={user} /> : routePath === '/sign-in' ? <AuthPage route={route} user={user} authLoading={authLoading} /> : routePath === '/history' ? user ? <HistoryPage user={user} /> : <section className="panel auth-panel"><h1>Sign in to view your history.</h1><a className="button auth-link" href="#/sign-in?next=%2Fhistory">Sign in</a></section> : eventMatch ? <EventPage key={`${eventMatch[2]}:${user?.id ?? 'anonymous'}`} id={eventMatch[2]} checkIn={eventMatch[1] === 'check-in'} user={user} /> : <><h1>Page not found</h1><a href="#/">Return to events</a></>}
       </main>
       <footer>GATHER <span>·</span> Made for getting together.</footer>
     </div>
