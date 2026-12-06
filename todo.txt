@@ -1,0 +1,29 @@
+Gather - implementation status
+
+Original workflow
+- Create events with a title, date/time, and description.
+- Share an event check-in link or QR code.
+- The original demo used member IDs for check-in and history; the new account-based flow replaces this.
+
+Implemented in the app and database migration
+- Email/password sign-up and sign-in using Supabase Auth.
+- New events are associated with their signed-in creator; owners can view, edit, and delete them.
+- Signed-in users can check in once per event and see their own account-based history.
+- Only event owners can see attendee lists; event discovery remains public.
+- Supabase Row Level Security (RLS) enforces these permissions, not only the UI.
+- Attendance history belongs to the signed-in account. Answer: yes.
+
+Required setup and verification
+- Apply `supabase/migrations/20261206000000_accounts_and_event_ownership.sql` after the initial migration.
+- Enable Supabase Email authentication and configure the local/deployed Site URL and redirect URLs.
+- Manually test with an organizer, an attendee, and a different signed-in user: create/edit/delete, check in twice, verify account history, and verify another user cannot manage the event or see its attendee list.
+- Existing events/check-ins created before this migration cannot be automatically assigned to accounts. Legacy events have no owner; legacy check-ins do not appear in account history.
+
+Decisions already chosen
+- Event discovery: public event list; owner-only management controls.
+- Check-in: signed-in users only; anyone signed in may check in to a listed event. A link/QR is for navigation, not access control.
+- Attendee visibility: event owner only; attendees can see their own history.
+
+Possible future work
+- Location: decide whether an event needs a physical address, an online meeting link, or both. If needed, start with an optional location and clickable external map link.
+- Add invite-only events, event capacity, or a way to close check-in only if the intended users need those rules.
